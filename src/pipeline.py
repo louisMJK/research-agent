@@ -23,6 +23,7 @@ from state import (
     new_state,
     progress_marker,
     review_view,
+    start_round,
 )
 
 
@@ -36,32 +37,45 @@ async def run_research(
 
     while True:
         before = progress_marker(state)
-        tasks = [
-            t for t in state.tasks if t.round == state.round and t.status == "pending"
-        ]
+        tasks = start_round(state)  # pending -> running, saved so it shows
         for t in tasks:
             targets = f" {','.join(t.targets)}" if t.targets else ""
             run.on_event(
                 f"round {state.round}", f"{t.agent} ({t.kind}{targets}): {t.brief}"
             )
-
-        results = await asyncio.gather(
-            *(
-                run_task(question, state.scope, t, context_for(state, t), run)
-                for t in tasks
-            ),
-            return_exceptions=True,  # one failed agent shouldn't waste the others
-        )
-        for task, r in zip(tasks, results, strict=True):
-            if isinstance(r, Exception):
-                run.on_event(task.agent, f"FAILED: {r}")
-                apply_failure(state, task.id, str(r))
-            elif isinstance(r, BaseException):  # cancelled / Ctrl-C
-                raise r
-            else:
-                for warning in apply_result(state, r):
-                    run.on_event(task.agent, warning)
         await save_state(state, run)
+
+        # Each agent's result joins the state, and is saved, as soon as that
+        # agent finishes: a crash or Ctrl-C loses only the agents still running.
+        async def attempt(task, ctx):
+            try:
+                return task, await run_task(question, state.scope, task, ctx, run), None
+            except Exception as e:  # one failed agent shouldn't waste the others
+                return (
+                    task,
+                    None,
+                    e,
+                )  # (cancellation is not an Exception: it stops the run)
+
+        # Contexts are taken before any agent starts: all see the same state.
+        contexts = [context_for(state, t) for t in tasks]
+        running = [
+            asyncio.ensure_future(attempt(t, c))
+            for t, c in zip(tasks, contexts, strict=True)
+        ]
+        try:
+            for next_done in asyncio.as_completed(running):
+                task, result, error = await next_done
+                if error is not None:
+                    run.on_event(task.agent, f"FAILED: {error}")
+                    apply_failure(state, task.id, str(error))
+                else:
+                    for warning in apply_result(state, result):
+                        run.on_event(task.agent, warning)
+                await save_state(state, run)
+        finally:  # if the run stops here (Ctrl-C, a crash), stop its agents too
+            for f in running:
+                f.cancel()
         if state.round == 1 and not any(t.status == "done" for t in tasks):
             raise RuntimeError("every researcher failed; see the errors above")
 

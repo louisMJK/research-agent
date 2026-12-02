@@ -167,8 +167,9 @@ Produce report/report.html, the full report, laid out like this:
 4. Assumptions: what the answer rests on, and which were tested.
 5. Disagreements, gaps and caveats, as bullets. Give both sides of any
    contested point, with their sources.
-6. How this was researched: the rounds, and what the follow-ups checked and
-   found.
+6. How this was researched: the rounds, what the follow-ups checked and
+   found, and why the research stopped (stop_reason). If it stopped early,
+   say so plainly near the top too.
 7. Sources, as links.
 
 Weigh claims by their status: lead with corroborated ones, flag single-source
@@ -455,8 +456,12 @@ async def review(view: dict, last: bool, run: Run) -> Review:
 
 
 async def save_state(state: ResearchState, run: Run) -> None:
-    """A snapshot for people and agents to read. The run never reads it back."""
-    (run.dir / "state.json").write_text(json.dumps(to_dict(state), indent=2))
+    """A snapshot for people and agents to read. The run never reads it back.
+    Written to a temporary file, then swapped in, so a Ctrl-C mid-write never
+    leaves a broken state.json."""
+    tmp = run.dir / "state.json.tmp"
+    tmp.write_text(json.dumps(to_dict(state), indent=2))
+    os.replace(tmp, run.dir / "state.json")
 
 
 def load_state(run: Run, question: str = "") -> ResearchState:

@@ -158,7 +158,7 @@ class Task:
     brief: str
     why: str = ""
     targets: list[str] = field(default_factory=list)
-    status: str = "pending"  # pending | done | failed | dropped
+    status: str = "pending"  # pending | running | done | failed | dropped
     error: str = ""
     finding: str = ""
     verdicts: list[Verdict] = field(default_factory=list)
@@ -212,8 +212,18 @@ def apply_plan(state: ResearchState, plan: PlanResult) -> None:
     state.rounds.append(RoundLog(1, ids))
 
 
+def start_round(state: ResearchState) -> list[Task]:
+    """Mark this round's pending tasks as running and return them, so the saved
+    state shows what is in flight while the agents work."""
+    tasks = [t for t in state.tasks if t.round == state.round and t.status == "pending"]
+    for t in tasks:
+        t.status = "running"
+    return tasks
+
+
 def apply_result(state: ResearchState, result: TaskResult) -> list[str]:
-    """A researcher's or checker's output joins the state. Returns warnings."""
+    """A researcher's or checker's output joins the state. Returns warnings.
+    Applied as each agent finishes, so new ids follow the order they finish in."""
     task = _task(state, result.task_id)
     task.status, task.finding, task.cost_usd = "done", result.finding, result.cost_usd
     task.verdicts = list(result.verdicts)
@@ -235,6 +245,15 @@ def apply_failure(state: ResearchState, task_id: str, error: str) -> None:
     task = _task(state, task_id)
     task.status, task.error = "failed", error
     _release(state, task)
+
+
+def mark_interrupted(state: ResearchState) -> None:
+    """For a run that stopped before it finished (Ctrl-C, a crash): say so.
+    Its unfinished tasks stay pending or running, and gaps() lists them."""
+    if not state.stop_reason:
+        state.stop_reason = (
+            f"the run was stopped during round {state.round}, before it finished"
+        )
 
 
 def progress_marker(state: ResearchState) -> dict[str, str]:
@@ -301,6 +320,7 @@ def review_view(state: ResearchState) -> dict[str, Any]:
         "round": state.round,
         "max_rounds": state.max_rounds,
         "max_tasks_per_round": state.max_tasks_per_round,
+        "stop_reason": state.stop_reason,
         "claims": [asdict(c) for c in state.claims],
         "questions": [asdict(q) for q in state.questions],
         "assumptions": [asdict(a) for a in state.assumptions],
@@ -317,6 +337,11 @@ def gaps(state: ResearchState) -> list[str]:
         f"Not researched: {t.brief} ({t.error})"
         for t in state.tasks
         if t.status in ("failed", "dropped")
+    ]
+    lines += [
+        f"Not finished: {t.brief} (the run stopped before this {t.role} finished)"
+        for t in state.tasks
+        if t.status in ("pending", "running")
     ]
     lines += [
         f"Still open: {q.text}"

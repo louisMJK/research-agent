@@ -7,6 +7,7 @@ import argparse
 import asyncio
 
 from agents import load_state, report_dir, save_run_info, synthesize
+from state import mark_interrupted
 from harness import RUNS_DIR, Run, new_run_id
 from pipeline import run_research
 
@@ -54,6 +55,7 @@ def main() -> None:
         state = load_state(run, args.question or "")
         if not state.question:
             parser.error("this run didn't save its question; pass it after the run id")
+        mark_interrupted(state)  # no-op for a run that finished its research
         save_run_info(run, "resynthesize", {"question": state.question})
         report = asyncio.run(synthesize(state, run, redo=True))
     else:
