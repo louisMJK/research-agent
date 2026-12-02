@@ -118,8 +118,8 @@ Every rejected proposal is printed and kept in the round's log.
 
 ## Files
 
-The code is in `src/`. Next to it: `temporal/` (the same pipeline as Temporal
-workflows), `tests/` (crash, restore and fault tests) and `runs/`.
+The code is in `src/`. Next to it: `tests/` (crash, restore and fault tests)
+and `runs/`.
 
 | File | What it holds | Becomes, with Temporal |
 |---|---|---|

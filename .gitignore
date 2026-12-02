@@ -10,3 +10,4 @@ runs/
 .DS_Store
 .env.*
 *.db
+temporal/

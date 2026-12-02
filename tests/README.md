@@ -63,7 +63,7 @@ uv run python tests/fault_test.py outage cut # just some
   history into two branches. A later resume can carry on only one of the two.
   Temporal's single activity per session avoids this; without it, use a lock.
 - **A crashed run can't be continued** by `pipeline.py`: it doesn't skip
-  finished tasks and resume the cut-off ones. `temporal/` does (see its README).
+  finished tasks and resume the cut-off ones. A Temporal workflow can.
 - Binary tool outputs (such as PDFs `WebFetch` saves under
   `~/.claude/projects/.../tool-results/`) aren't copied to the store. Their
   text summary is in the transcript, so a resume elsewhere loses only the file.
