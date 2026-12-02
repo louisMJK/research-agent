@@ -10,4 +10,6 @@ runs/
 .DS_Store
 .env.*
 *.db
+uv.lock
 temporal/
+.temporal-sessions/

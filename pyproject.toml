@@ -3,7 +3,10 @@ name = "claude-agent-research"
 version = "0.1.0"
 description = "Barebone multi-agent research on the Claude Agent SDK"
 requires-python = ">=3.11"
-dependencies = ["claude-agent-sdk>=0.2.189,<0.3"]
+dependencies = [
+    "claude-agent-sdk>=0.2.189,<0.3",
+    "temporalio>=1.37,<2",
+]
 
 [tool.uv]
 package = false
