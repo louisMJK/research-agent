@@ -1,0 +1,12 @@
+# Libraries the agents can import when they run code (`python` in Bash).
+# Rebuild: uv venv .agent-env --python 3.12 && uv pip install -p .agent-env -r agent-env.txt
+numpy
+pandas
+scipy
+scikit-learn
+statsmodels
+matplotlib
+seaborn
+sympy
+openpyxl
+tqdm
