@@ -89,15 +89,15 @@ _ENV = (
 class Agent:
     """A role: instructions + tools + limits. Conversation state lives in the session."""
 
-    name: str
+    name: str  # unique within a run: it fixes the session id (Run.session_id)
     instructions: str
     tools: list[str] = field(default_factory=lambda: list(ALL_TOOLS))  # or fewer
     output_schema: dict[str, Any] | None = None  # set it to get JSON back
     max_turns: int = 10
-    effort: str = "high"
+    effort: str = "high"  # low | medium | high | xhigh | max
     mcp_servers: dict[str, Any] = field(default_factory=dict)  # seam: custom tools
     out_dir: str = ""  # its folder inside the run folder; default: its name
-    model: str = ""  # default: MODEL
+    model: str = ""
 
 
 @dataclass
@@ -124,6 +124,8 @@ class Run:
         return path
 
     def session_id(self, agent_name: str) -> str:
+        # Deterministic, so any process (a retry, a Temporal worker) can find an
+        # agent's session from the run id and agent name alone.
         return str(uuid.uuid5(_SESSION_NS, f"{self.id}/{agent_name}"))
 
 
@@ -136,11 +138,6 @@ def harness_config() -> dict[str, Any]:
         "wrap_up_turns": WRAP_UP_TURNS,
         "permissions": json.loads(_SETTINGS),
         "sandbox": _SANDBOX,
-        "agent_env": {
-            "path": str(AGENT_ENV) if AGENT_ENV.is_dir() else None,
-            # e.g. numpy-2.5.5.dist-info -> numpy==2.5.5
-            "packages": ["==".join(d.name[: -len(".dist-info")].rsplit("-", 1)) for d in site],
-        },
         "versions": {
             "python": platform.python_version(),
             "claude_agent_sdk": claude_agent_sdk.__version__,
@@ -148,6 +145,13 @@ def harness_config() -> dict[str, Any]:
             "claude_code_cli": getattr(
                 getattr(claude_agent_sdk, "_cli_version", None), "__cli_version__", None
             ),
+        },
+        "agent_env": {
+            "path": str(AGENT_ENV) if AGENT_ENV.is_dir() else None,
+            # e.g. numpy-2.5.5.dist-info -> numpy==2.5.5
+            "packages": [
+                "==".join(d.name[: -len(".dist-info")].rsplit("-", 1)) for d in site
+            ],
         },
     }
 
@@ -181,10 +185,12 @@ _EVENT_KEYS = ("query", "url", "command", "file_path", "notebook_path", "pattern
 
 @dataclass
 class AgentResult:
-    text: str
+    """What one agent run returns to agents.py."""
+
+    text: str  # its final reply
     data: Any  # parsed JSON when the agent has an output_schema
     session_id: str
-    cost_usd: float
+    cost_usd: float  # the SDK's estimate, including any wrap-up turns
 
 
 # When an agent runs out of turns, its work so far would be lost (notes and
@@ -197,6 +203,9 @@ _WRAP_UP = (
 
 
 class _OutOfTurns(Exception):
+    """Raised by _run_once when the CLI stops an agent at max_turns. Carries the
+    cost so far, so the wrap-up's result can include it."""
+
     def __init__(self, cost_usd: float):
         self.cost_usd = cost_usd
 
@@ -230,6 +239,8 @@ async def run_agent(
 async def _run_once(
     agent: Agent, prompt: str, run: Run, *, resume: bool
 ) -> AgentResult:
+    """One SDK query: build the options, stream the messages (turning tool
+    calls into progress events), and check the result."""
     session_id = run.session_id(agent.name)
     unknown = set(agent.tools) - set(ALL_TOOLS)
     if unknown:

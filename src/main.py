@@ -1,6 +1,10 @@
 """Command line:
 python src/main.py "your question" [-n 5] [--max-rounds 3]
 python src/main.py --resynthesize <run-id> ["question"]   # redo only the report
+
+A new run gets a time-first id (harness.new_run_id) and a folder in runs/.
+--resynthesize reuses a run's saved state, e.g. after Ctrl-C or a failed report.
+Either way, run.json in the run folder records the call and the full config.
 """
 
 import argparse
@@ -13,7 +17,10 @@ from pipeline import run_research
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser()
+    """Parse the arguments, then start a new run or redo a run's report."""
+    parser = argparse.ArgumentParser(
+        description="Multi-agent research on the Claude Agent SDK"
+    )
     parser.add_argument(
         "question",
         nargs="?",
@@ -43,6 +50,7 @@ def main() -> None:
     if not args.question and not args.resynthesize:
         parser.error("give a question, or --resynthesize RUN_ID")
 
+    # Progress: one line per tool call, round, result or decision.
     def on_event(agent: str, event: str) -> None:
         print(f"[{agent}] {event}", flush=True)
 
@@ -51,7 +59,7 @@ def main() -> None:
         if not any((folder / f).is_file() for f in ("state.json", "plan.json")):
             parser.error(f"no research state or plan in runs/{args.resynthesize}")
         run = Run(id=args.resynthesize, on_event=on_event)
-        print(f"{run.id} -> {run.dir} (synthesizer only)\n")
+        print(f"{run.id} -> {run.dir} (synthesizer only)\n", flush=True)
         state = load_state(run, args.question or "")
         if not state.question:
             parser.error("this run didn't save its question; pass it after the run id")
@@ -60,7 +68,7 @@ def main() -> None:
         report = asyncio.run(synthesize(state, run, redo=True))
     else:
         run = Run(id=new_run_id(), on_event=on_event)
-        print(f"{run.id} -> {run.dir}\n")
+        print(f"{run.id} -> {run.dir}\n", flush=True)
         save_run_info(
             run,
             "research",

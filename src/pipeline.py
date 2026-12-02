@@ -30,6 +30,12 @@ from state import (
 async def run_research(
     question: str, max_per_round: int, max_rounds: int, run: Run
 ) -> str:
+    """Research `question` and return the report's overview (report.md).
+
+    state.json is saved after the plan, at the start of each round, as each
+    agent finishes, and after each review, so a stopped run can still get its
+    report with `main.py --resynthesize`.
+    """
     state = new_state(question, max_rounds, max_per_round)
     # Round 1: the planner picks how many researchers, up to max_per_round.
     apply_plan(state, await plan(question, max_per_round, run))
